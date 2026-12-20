@@ -1,5 +1,7 @@
 # llm-query-router
 
+[![check](https://github.com/TanmayShah29/llm-query-router/actions/workflows/check.yml/badge.svg)](https://github.com/TanmayShah29/llm-query-router/actions/workflows/check.yml)
+
 **Replacing a regex query router with a fine-tuned 1.5B language model, on an 8 GB MacBook, using only free
 tiers. Measured honestly.**
 
