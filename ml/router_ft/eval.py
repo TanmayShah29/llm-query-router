@@ -135,8 +135,17 @@ def _raw_intent(p):
         return None
 
 
-def _macro_f1(gold_intents, pred_intents):
-    return f1_score(gold_intents, pred_intents, labels=list(schema.INTENTS), average="macro", zero_division=0)
+def _intent_codes(intents):
+    """Intent names as array indices; anything else ("invalid") becomes one extra code."""
+    return np.array([schema.INTENTS.index(i) if i in schema.INTENTS else len(schema.INTENTS) for i in intents])
+
+
+def _macro_f1(gold, pred):
+    """Macro-F1 over the six intents, from _intent_codes arrays (same value as sklearn's, fast enough to bootstrap)."""
+    k = len(schema.INTENTS)
+    support = np.bincount(gold, minlength=k + 1)[:k] + np.bincount(pred, minlength=k + 1)[:k]
+    hits = np.bincount(gold[gold == pred], minlength=k + 1)[:k]
+    return float(np.mean(np.divide(2 * hits, support, out=np.zeros(k), where=support > 0)))
 
 
 def _boot(values_fn, n, rng):
@@ -161,6 +170,7 @@ def score(rows):
     exact = np.all(np.vstack([ok[f] for f in FIELDS]), axis=0)
     gi = [g["intent"] for g in gold]
     pi = [p["intent"] if p else "invalid" for p in pred]
+    gc, pc = _intent_codes(gi), _intent_codes(pi)
     rng = np.random.default_rng(SEED)
     lat = [p["latency_ms"] for _, p in rows if p.get("latency_ms") is not None]
 
@@ -180,8 +190,8 @@ def score(rows):
         "field_acc": {f: float(ok[f].mean()) for f in FIELDS},
         "intent_acc_ci": _boot(lambda ix: ok["intent"][ix].mean(), n, rng),
         "intent_acc_lenient": sum(g["intent"] == _raw_intent(p) for g, (_, p) in zip(gold, rows)) / n,
-        "intent_macro_f1": float(_macro_f1(gi, pi)),
-        "intent_macro_f1_ci": _boot(lambda ix: _macro_f1([gi[k] for k in ix], [pi[k] for k in ix]), n, rng),
+        "intent_macro_f1": _macro_f1(gc, pc),
+        "intent_macro_f1_ci": _boot(lambda ix: _macro_f1(gc[ix], pc[ix]), n, rng),
         "intent_f1": dict(zip(schema.INTENTS, f1_score(gi, pi, labels=list(schema.INTENTS), average=None,
                                                          zero_division=0).round(3).tolist())),
         "intent_confusion": {g: dict(Counter(p for gg, p in zip(gi, pi) if gg == g)) for g in schema.INTENTS},
@@ -228,10 +238,11 @@ def _label(meta):
     return f"{meta['model']} ({meta['router']}, {meta['shots']}-shot{extra})"
 
 
-def cmd_report(args):
+def build_report():
+    """Score every saved run. Returns (BASELINES.md text, {run name: metrics.json content}); writes nothing."""
     require_frozen_test("score the test set")
     runs = sorted(p.name for p in EVAL.iterdir() if (p / "test" / "predictions.jsonl").exists())
-    scored, metas, skipped = {}, {}, []
+    scored, metas, skipped, metrics = {}, {}, [], {}
     for name in runs:
         rows = joined("test", name)
         if rows is None:
@@ -244,7 +255,7 @@ def cmd_report(args):
         out = {k: v for k, v in scored[name].items() if not k.startswith("_")}
         if out["probes"]:
             out["probes"] = {k: v for k, v in out["probes"].items() if not k.startswith("_")}
-        (EVAL / name / "test" / "metrics.json").write_text(json.dumps(out, indent=2) + "\n")
+        metrics[name] = out
     order = sorted(scored, key=lambda k: (k != "regex", -scored[k]["exact"]))
     n = scored[order[0]]["n"] if order else 0
 
@@ -309,8 +320,15 @@ def cmd_report(args):
         if metas[k].get("fewshot_ids"):
             L += ["", f"Few-shot examples (all from train): {', '.join(metas[k]['fewshot_ids'])}."]
             break
-    DOC.write_text("\n".join(L) + "\n")
-    print("\n".join(L))
+    return "\n".join(L) + "\n", metrics
+
+
+def cmd_report(args):
+    text, metrics = build_report()
+    for name, out in metrics.items():
+        (EVAL / name / "test" / "metrics.json").write_text(json.dumps(out, indent=2) + "\n")
+    DOC.write_text(text)
+    print(text, end="")
 
 
 def main():
