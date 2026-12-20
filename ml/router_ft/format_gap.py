@@ -54,6 +54,7 @@ def spec_synonyms():
         for term in re.split(r"[/,().]| and ANY ", terms):
             if term.strip():
                 out[_norm(term)] = category
+    del out["complex"]  # "launch pad/complex" is shorthand for "launch complex", which ENTITY_MAP supplies below
     for category, terms in AgentRouter.ENTITY_MAP.items():
         for term in [category, *terms]:
             out.setdefault(_norm(term), category)

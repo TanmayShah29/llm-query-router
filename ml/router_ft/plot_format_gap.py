@@ -46,7 +46,9 @@ def main():
                loc="upper left", bbox_to_anchor=(0.005, 0.91), ncol=3, frameon=False, fontsize=8.5, labelcolor=INK,
                handlelength=1, handleheight=1)
     fig.text(0.01, 0.97, "Most of the fine-tune's gain is task skill, not output format", fontsize=11, color=INK, va="top")
-    fig.tight_layout(rect=(0, 0, 1, 0.86))
+    fig.text(0.01, 0.015, "Both bars add up to the strict scores. Format is the part of the gain that disappears when the same "
+             "repair is applied to both models.", fontsize=7.5, color=MUTED)
+    fig.tight_layout(rect=(0, 0.04, 1, 0.86))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT, facecolor="white")
     print("wrote", OUT)
