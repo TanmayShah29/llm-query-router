@@ -586,3 +586,15 @@ qwen3.8-27b both wrote the test queries and was one of the two labellers. Fixed 
 
 **Natural next steps** (not done): add empty-entity and implied-obstruction examples to training; try
 constrained decoding once a GGUF export is validated; a 30-row human spot-check of the silver labels.
+
+## 2026-12-20: Reproduce command, and a correction
+
+**Added** `reproduce.py`: re-scores every saved run, re-runs regex live and fails if a published number
+differs. All nine runs match. `mlx-lm` is now installed only on Apple silicon, so scoring does not need a Mac
+(dependencies resolve for Linux; not yet run there). The bootstrap now computes macro-F1 in numpy instead of
+sklearn, with the same values, which took the check from about 2 minutes to about 6 seconds.
+
+**Corrected:** the README and RESULTS.md said fine-tuning "mostly taught the format". That was inferred from
+the invalid rate and the lenient intent score, never measured. `format_gap.py` measures it: format explains
+19% [10, 29] of the gain under spec repair and 12% [0, 25] under generous repair. RESULTS.md also said "most"
+prompted answers broke the format; it was 38%.
