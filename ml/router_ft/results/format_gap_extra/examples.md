@@ -1,0 +1,14 @@
+| | 1. Repair rescues the answer (test-0004) | 2. The route is simply wrong (test-0036) | 3. Only the generous repair rescues it (test-0044) |
+|---|---|---|---|
+| **query** | Is the ship anchoring off Havelock Island creating a strong radar signature? | Do I see a second ship anchored in the bay? | track maintenance area status: Pre-Event vs Post-Event? |
+| **hints** | `{"has_bitemporal_pair": false, "has_sar_pair": true}` | `{"has_bitemporal_pair": false, "has_sar_pair": true}` | `{"has_bitemporal_pair": false, "has_sar_pair": true}` |
+| **prompted raw output** | `{"intent": "sar_vqa", "secondary_intents": [], "entities": ["ship"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "sar_vqa", "secondary_intents": [], "entities": ["ship"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "bitemporal_change", "secondary_intents": [], "entities": ["maintenance area"], "temporal": "Pre-Event -> Post-Event", "cloud_piercing_required": false}` |
+| **spec repair** | `{"intent": "sar_vqa", "secondary_intents": [], "entities": ["maritime"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "sar_vqa", "secondary_intents": [], "entities": ["maritime"], "temporal": null, "cloud_piercing_required": false}` | still invalid |
+| **generous repair** | `{"intent": "sar_vqa", "secondary_intents": [], "entities": ["maritime"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "sar_vqa", "secondary_intents": [], "entities": ["maritime"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "bitemporal_change", "secondary_intents": [], "entities": [], "temporal": "Pre-Event -> Post-Event", "cloud_piercing_required": false}` |
+| **tuned output** | `{"intent": "sar_vqa", "secondary_intents": [], "entities": ["maritime"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "optical_vqa", "secondary_intents": [], "entities": ["maritime"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "bitemporal_change", "secondary_intents": [], "entities": ["building"], "temporal": "Pre-Event -> Post-Event", "cloud_piercing_required": false}` |
+| **gold** | `{"intent": "sar_vqa", "secondary_intents": [], "entities": ["maritime"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "optical_vqa", "secondary_intents": [], "entities": ["maritime"], "temporal": null, "cloud_piercing_required": false}` | `{"intent": "bitemporal_change", "secondary_intents": [], "entities": [], "temporal": "Pre-Event -> Post-Event", "cloud_piercing_required": false}` |
+
+How they were chosen: the first test row, by id, that fits each description.
+1. invalid as written, right after spec repair, tuned model also right (11 of the test rows fit).
+2. invalid as written, both repairs make it valid but the intent is wrong, tuned model right (8 of the test rows fit).
+3. still invalid after spec repair, right after generous repair (5 of the test rows fit).

@@ -44,13 +44,46 @@ labels, not a competitor; it also ran 10 queries per request on a rate-limited A
 latency.
 
 **What fine-tuning bought.** The same 1.5B model goes from 16.9% prompted (with the full rules and 12
-examples) to 59.8% fine-tuned, with a one-line prompt. Prompted, most of its answers broke the label format
-(lenient intent accuracy was about 50%, so it often "knew" the intent). Fine-tuning mostly taught the label
-vocabulary and conventions. It also beats a prompted model twice its size (3B: 47.1%) at half the latency.
+examples) to 59.8% fine-tuned, with a one-line prompt. Most of that is better decisions rather than better
+formatting (next section). It also beats a prompted model twice its size (3B: 47.1%) at half the latency.
 
 **What the fallback bought.** 19 of 189 model outputs (10%) were invalid (off-vocabulary entities, cloud
 piercing without the fusion step, off-grammar time spans). The deployed system routes those through regex,
 which got 10 of them right: 59.8% → 65.1%, and every served decision is valid.
+
+## Format or task skill?
+
+Strict scoring gives nothing to an answer that breaks the schema, so a model that writes `"ship"` instead of
+`"maritime"` scores zero on that query even if it understood it. 38% of the prompted 1.5B's answers were
+invalid, against 10% of the fine-tuned model's. How much of the 42.9-point gain is just that?
+
+[`format_gap.py`](../../ml/router_ft/format_gap.py) repairs invalid answers with fixed rules, applies the same
+repair to both models, and scores again. What remains of the gain is the task part; what disappears is format.
+
+![Where the fine-tune's gain comes from](figures/format_gap.png)
+
+| Scoring | Prompted 1.5B | Fine-tuned 1.5B | Task part of the gain | Format part | Format share |
+|---|---|---|---|---|---|
+| Strict | 16.9 | 59.8 | | | |
+| Spec repair | 24.9 | 59.8 | +34.9 [26.5, 42.9] | +7.9 [4.2, 12.2] | 19% [10, 29] |
+| Generous repair | 27.5 | 65.1 | +37.6 [28.6, 45.5] | +5.3 [0.0, 10.6] | 12% [0, 25] |
+
+- **Spec repair** maps off-vocabulary entities that are a listed synonym, fixes month abbreviations and letter
+  case, and drops unknown secondary intents. The synonym list is read from the prompt's own rules and the app's
+  `ENTITY_MAP`. Anything else stays invalid.
+- **Generous repair** also maps synonyms inside longer phrases, drops entities it can't map, sets unreadable
+  time spans to null, and adds the missing fusion step when cloud piercing is true. That gives the model some
+  task decisions for free.
+- **A check that needs no repair rules:** if every one of the prompted model's invalid answers were counted as
+  fully right, it would score 55.0%, still below the fine-tuned model's 59.8%.
+- **Where the task gain is:** after spec repair, intent accuracy goes from 40.2% to 79.9%. Entities gain least
+  (57.7% to 69.8%).
+
+Limits: this is measured after the fact on saved answers. Constrained decoding, which stops the model from
+writing an invalid answer at all, would be the direct test and has not been run. Learning this dataset's
+labelling conventions counts as task skill here. The rules were written after looking at invalid answers from
+the test set, which is why the synonyms come from the existing spec and two repairs are reported. An earlier
+version of this page said fine-tuning mostly taught the format; this measurement does not support that.
 
 ## Where it wins and where it doesn't
 
@@ -141,6 +174,13 @@ exported artifact before trusting the training-time score.
 ## Reproduce
 
 From `ml/router_ft` (see LOG.md for the full history and DATASET.md for the data card):
+
+```bash
+uv run python reproduce.py     # re-scores the saved predictions and checks every published number
+uv run python format_gap.py    # the format vs task split
+```
+
+From scratch, including training:
 
 ```bash
 uv run python eval.py run --name regex --router regex

@@ -1,5 +1,7 @@
 # llm-query-router
 
+[![check](https://github.com/TanmayShah29/llm-query-router/actions/workflows/check.yml/badge.svg)](https://github.com/TanmayShah29/llm-query-router/actions/workflows/check.yml)
+
 **Replacing a regex query router with a fine-tuned 1.5B language model, on an 8 GB MacBook, using only free
 tiers. Measured honestly.**
 
@@ -24,6 +26,33 @@ decision are right.
 
 On Hugging Face: the adapter, [TanmayShah29/satquery-router-qwen2.5-1.5b-lora](https://huggingface.co/TanmayShah29/satquery-router-qwen2.5-1.5b-lora),
 and the dataset, [TanmayShah29/satquery-router-decisions](https://huggingface.co/datasets/TanmayShah29/satquery-router-decisions).
+
+## Quickstart: check the numbers yourself
+
+Every model's answer to every test query is saved in this repo, so the results can be re-scored without a GPU,
+a model download or an API key. You need [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/TanmayShah29/llm-query-router.git
+cd llm-query-router/ml/router_ft
+uv run python reproduce.py
+```
+
+It re-runs the regex router live, re-scores all nine runs, and fails if any number differs from what is
+published here:
+
+```
+Router                                exact  95% CI
+Regex AgentRouter                     31.7%  [24.9, 38.1]
+Qwen2.5-1.5B, 12-shot prompt          16.9%  [12.2, 22.8]
+Qwen2.5-3B, 12-shot prompt            47.1%  [40.2, 54.0]
+Fine-tuned 1.5B, model alone          59.8%  [52.4, 66.7]
+Fine-tuned 1.5B + regex fallback      65.1%  [58.2, 72.0]
+```
+
+Per-query answers are in `results/router_ft/eval/<run>/test/predictions.jsonl`: one line per query with the
+parsed decision, the raw model text, schema errors and latency. Queries and labels are in
+[`data/router_ft/test.jsonl`](data/router_ft/test.jsonl), joined on `id`.
 
 > **Caveat, up front:** the test labels are *silver*. Two different LLMs labelled each test query blind and
 > only full agreements were kept; no human checked them. So the set is probably easier than real traffic,
@@ -53,9 +82,13 @@ and the dataset, [TanmayShah29/satquery-router-decisions](https://huggingface.co
 
 ## Findings worth knowing
 
-- **Fine-tuning mostly taught the format.** The same 1.5B model scores 16.9% prompted (full rules plus 12
-  examples) and 59.8% fine-tuned with a one-line prompt. Prompted, it often knew the intent but broke the
-  label vocabulary.
+- **Fine-tuning mostly taught the task, not the format.** The same 1.5B model scores 16.9% prompted (full
+  rules plus 12 examples) and 59.8% fine-tuned with a one-line prompt. Repairing format mistakes in both
+  models' saved answers explains only 12 to 19% of that gain; the rest is better decisions
+  ([how it was measured](docs/router-ft/RESULTS.md#format-or-task-skill)). An earlier version of this README
+  said the opposite, before this was measured.
+
+  ![Where the fine-tune's gain comes from](docs/router-ft/figures/format_gap.png)
 - **The fallback is worth 5 points.** 10% of model outputs were invalid; regex handles those and gets about
   half right, so every served decision is valid.
 - **Prompted LLMs ignored a hard UI rule** ("bitemporal pair loaded ⇒ change detection"), scoring 0% in that
@@ -78,13 +111,15 @@ backend/               the slice of the SatQuery backend this project touches (s
 
 ## Run it
 
-Requires macOS on Apple silicon for MLX, and [uv](https://docs.astral.sh/uv/).
+Running or training the model needs macOS on Apple silicon for MLX. Scoring does not.
 
 ```bash
 cd ml/router_ft
 uv sync
 uv run python eval.py run --name regex --router regex     # regex baseline on the test set and probes
 uv run python eval.py report                               # rebuilds docs/router-ft/BASELINES.md
+uv run python format_gap.py && uv run python plot_format_gap.py   # format vs task split and its chart
+uv run pytest -q tests                                     # golden tests for the published numbers
 ```
 
 Retraining (about 90 minutes on an 8 GB M1; downloads the 4-bit base, about 1 GB):
